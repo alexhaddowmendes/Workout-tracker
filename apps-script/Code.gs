@@ -35,6 +35,9 @@ function doPost(e) {
       if (body.type === 'sets') return json({ ok: true, added: upsert('Log', LOG_HEADERS, body.rows, 0) });
       if (body.type === 'health') return json({ ok: true, added: upsert('Health', HEALTH_HEADERS, body.rows, 0) });
       if (body.type === 'deleteWorkout') return json({ ok: true, removed: removeById('Log', body.id) });
+      // Google Health (needs GoogleHealth.gs + setup in the README).
+      if (body.type === 'getHealth') return json({ ok: true, rows: googleHealthRows(body.days) });
+      if (body.type === 'pullGoogleHealth') { syncGoogleHealth(body.days || GH_DAYS); return json({ ok: true, rows: googleHealthRows(body.days || 30) }); }
       return json({ ok: false, error: 'Unknown request type' });
     } finally {
       lock.releaseLock();

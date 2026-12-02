@@ -44,6 +44,30 @@ Settings → Data → *Import Hevy workouts CSV*. Re-importing the same file ski
 
 Workouts go to a **Log** tab and health entries to a **Health** tab. The "Todays Weights" calculator tab is not touched.
 
+### 4b. Automatic health data from Google Health (Pixel Watch / Fitbit)
+The Sheet script pulls weight, body fat, resting heart rate, sleep and steps from the [Google Health API](https://developers.google.com/health/about) every morning. It writes one row per day (ID `gh-<date>`) to the **Health** tab, and the app picks those rows up when it opens. Values you type into the app yourself always win over Google's. Muscle mass isn't in the Google Health API, so keep importing that from a Renpho CSV.
+
+The setup is one-off and takes about 15 minutes:
+
+1. Make sure the **Fitbit app** on your phone is signed in with the same Google account as the Sheet. Google Health data lives there.
+2. In [Google Cloud console](https://console.cloud.google.com/), create a project (e.g. `workout-tracker`).
+3. **APIs & Services → Library**: search **Google Health API** and enable it.
+4. **Google Auth Platform → Get started**: app name `Workout Tracker`, your email, Audience **External**.
+   - **Data Access → Add or remove scopes**: add `.../auth/googlehealth.health_metrics_and_measurements.readonly`, `.../auth/googlehealth.sleep.readonly` and `.../auth/googlehealth.activity_and_fitness.readonly`.
+   - **Audience**: add your Gmail as a test user, then **Publish app**. In *Testing* mode Google expires sign-ins after 7 days, which would stop the daily sync. Publishing doesn't need verification for your own use; you'll just see an "unverified app" warning once.
+5. Copy the **project number** (Cloud console → Project settings).
+6. In the Sheet's Apps Script editor, open **Project Settings**:
+   - Tick *Show "appsscript.json" manifest file in editor*.
+   - Under *Google Cloud Platform (GCP) Project*, choose **Change project** and paste the project number.
+7. In the editor:
+   - Replace `appsscript.json` with [`apps-script/appsscript.json`](apps-script/appsscript.json). Change `timeZone` if you're not in the UK.
+   - Add a new script file `GoogleHealth` and paste in [`apps-script/GoogleHealth.gs`](apps-script/GoogleHealth.gs).
+   - Update `Code.gs` to the latest version.
+8. Pick **setupGoogleHealth** in the function dropdown and click **Run**. Approve the permissions; on the "unverified" screen, choose *Advanced → Go to Workout Tracker*. The log should say it backfilled up to 90 days and scheduled a daily run at about 6am.
+9. **Deploy → Manage deployments → ✎ → Version: New version → Deploy**, so the web app gets the new health actions. The URL stays the same.
+
+After that, the app's **Health** tab has a *Sync from Google Health* button for an on-demand refresh. Resting HR and sleep feed the fatigue flags automatically. Renpho readings also come through if Renpho writes to Health Connect and that syncs into Google Health. Otherwise keep using the CSV import.
+
 ### 5. AI key
 Claude Pro doesn't include API access. Create a key at console.anthropic.com and paste it into Settings → AI. The key stays on your phone and is sent only to the AI provider. The provider can also be set to any OpenAI-compatible API (base URL + key + model).
 
@@ -57,6 +81,7 @@ Claude Pro doesn't include API access. Create a key at console.anthropic.com and
 | `js/calc.js` | 5/3/1 maths, targets, e1RM, TM check, fatigue flags |
 | `js/importers.js` | Hevy and health CSV import |
 | `js/sync.js`, `apps-script/Code.gs` | Google Sheet sync |
+| `apps-script/GoogleHealth.gs`, `apps-script/appsscript.json` | Daily Google Health API pull into the Sheet |
 | `js/ai.js` | AI context, structured suggestions, applying them |
 | `js/timer.js` | Rest timer, vibration, wake lock |
 | `sw.js`, `manifest.webmanifest` | Offline + installable app |

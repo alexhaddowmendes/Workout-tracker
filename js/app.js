@@ -538,6 +538,7 @@ function renderHealth() {
   add(main, 
     h('header', { class: 'page-head' }, h('h1', null, 'Health'), h('button', { class: 'btn primary', onclick: quickHealth }, '+ Log')),
     h('div', { class: 'card' }, h('h3', null, 'Bodyweight (kg)'), chartBox),
+    googleHealthCard(),
     h('div', { class: 'card' },
       h('h3', null, 'Import'),
       h('p', { class: 'small muted' }, 'Renpho: in the Renpho app, Me → Export data, then pick the CSV here. Fitbit/Pixel and Renpho both write to Health Connect; any CSV export with a date column plus weight, body fat, muscle mass, resting HR, sleep or steps works.'),
@@ -550,8 +551,22 @@ function renderHealth() {
     h('div', { class: 'card' }, h('h3', null, 'Entries'),
       hs.length ? h('table', { class: 'tbl small' },
         h('thead', null, h('tr', null, ['Date', 'kg', 'Fat %', 'Muscle', 'RHR', 'Sleep', 'Steps'].map((x) => h('th', null, x)))),
-        h('tbody', null, hs.slice(0, 60).map((x) => h('tr', null, [x.date, x.weight, x.bodyFat, x.muscleMass, x.restingHr, x.sleepH, x.steps].map((v) => h('td', null, v ?? '–')))))) : h('p', { class: 'muted' }, 'No entries yet.')));
+        h('tbody', null, hs.slice(0, 60).map((x) => h('tr', null, [new Date(x.date + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), x.weight, x.bodyFat, x.muscleMass, x.restingHr, x.sleepH, x.steps != null ? x.steps.toLocaleString() : null].map((v) => h('td', null, v ?? '–')))))) : h('p', { class: 'muted' }, 'No entries yet.')));
   requestAnimationFrame(() => lineChart(chartBox, hs.filter((x) => x.weight).map((x) => ({ date: x.date, v: x.weight })).reverse()));
+}
+
+function googleHealthCard() {
+  const s = get();
+  const last = s.settings.lastHealthPull;
+  const btn = h('button', { class: 'btn', onclick: async () => {
+    if (!s.settings.sheetUrl) { toast('Connect the Google Sheet first (Settings → Google Sheet).', 4000); return; }
+    btn.disabled = true; btn.textContent = 'Syncing…';
+    try { const r = await sync.pullHealth({ fresh: true }); toast(`Google Health: ${r.added} new days, ${r.updated} updated`); render(); }
+    catch (e) { toast(e.message, 5000); btn.disabled = false; btn.textContent = 'Sync from Google Health'; }
+  } }, 'Sync from Google Health');
+  return h('div', { class: 'card' }, h('h3', null, 'Google Health'),
+    h('p', { class: 'small muted' }, 'Weight, body fat, resting HR, sleep and steps from your Pixel Watch / Fitbit, pulled by the Sheet script every morning. Values you entered by hand are kept.'),
+    btn, h('p', { class: 'small muted' }, last ? `Last pulled ${new Date(last).toLocaleString()}` : 'Not pulled yet.'));
 }
 
 // ---------- Settings ----------
@@ -720,4 +735,10 @@ if (get().active) timer.keepAwake(true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && get().active) timer.keepAwake(true); });
 render();
 trySync();
+// Read Google Health rows from the Sheet at most every 6 hours (cheap: no Google API call).
+{
+  const st = get();
+  const last = st.settings.lastHealthPull ? new Date(st.settings.lastHealthPull).getTime() : 0;
+  if (st.settings.sheetUrl && Date.now() - last > 6 * 3600e3) sync.pullHealth().then((r) => { if ((r.added || r.updated) && tab !== 'today') render(); }).catch((e) => console.warn('Health pull', e));
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));

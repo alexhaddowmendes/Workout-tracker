@@ -64,6 +64,39 @@ export async function flush({ all = false } = {}) {
   return { sent, health: health.length };
 }
 
+// Google Health rows written to the Sheet by apps-script/GoogleHealth.gs.
+// fresh = ask the script to call Google Health now (slower) instead of
+// just reading what the daily run already stored.
+const GH_COLS = ['id', 'date', 'weight', 'bodyFat', 'muscleMass', 'restingHr', 'avgHr', 'sleepH', 'steps', 'cardio', 'notes'];
+const GH_FIELDS = ['weight', 'bodyFat', 'restingHr', 'sleepH', 'steps'];
+
+export async function pullHealth({ fresh = false, days = 30 } = {}) {
+  const data = await post({ type: fresh ? 'pullGoogleHealth' : 'getHealth', days });
+  let added = 0, updated = 0;
+  update((st) => {
+    for (const r of data.rows || []) {
+      const row = Object.fromEntries(GH_COLS.map((c, i) => [c, r[i]]));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) continue;
+      const vals = {};
+      for (const f of GH_FIELDS) if (row[f] !== '' && row[f] != null && !isNaN(+row[f])) vals[f] = +row[f];
+      if (!Object.keys(vals).length) continue;
+      const local = st.health.find((x) => x.date === row.date);
+      if (!local) { st.health.push({ id: row.id, date: row.date, source: 'google', synced: true, ...vals }); added++; continue; }
+      // Google fills gaps; it only overwrites values that came from Google before.
+      let changed = false;
+      for (const [f, v] of Object.entries(vals)) {
+        if (local[f] == null || local.source === 'google' || (local.googleFields || []).includes(f)) {
+          if (local[f] !== v) { local[f] = v; changed = true; }
+          local.googleFields = [...new Set([...(local.googleFields || []), f])];
+        }
+      }
+      if (changed) updated++;
+    }
+    st.settings.lastHealthPull = new Date().toISOString();
+  });
+  return { added, updated };
+}
+
 export async function deleteRemote(workoutId) {
   try { await post({ type: 'deleteWorkout', id: workoutId }); } catch (e) { /* best effort */ }
 }

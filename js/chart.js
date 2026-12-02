@@ -40,15 +40,15 @@ export function lineChart(container, points, { unit = 'kg', height = 200 } = {})
     const lab = el('text', { x: m.l - 6, y: Y(t) + 4, 'text-anchor': 'end', class: 'axis' }); lab.textContent = t; svg.append(lab);
   }
   // Three date labels: first, middle, last.
-  [0, Math.floor((points.length - 1) / 2), points.length - 1].forEach((i, k) => {
-    const lab = el('text', { x: X(xs[i]), y: H - 8, 'text-anchor': k === 0 ? 'start' : k === 2 ? 'end' : 'middle', class: 'axis' });
+  [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].forEach((i) => {
+    const lab = el('text', { x: X(xs[i]), y: H - 8, 'text-anchor': i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle', class: 'axis' });
     lab.textContent = fmtDate(points[i].date); svg.append(lab);
   });
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(xs[i]).toFixed(1)},${Y(p.v).toFixed(1)}`).join('');
   svg.append(el('path', { d, class: 'series-line' }));
   const last = points[points.length - 1];
   svg.append(el('circle', { cx: X(xs[xs.length - 1]), cy: Y(last.v), r: 4, class: 'series-dot' }));
-  const endLab = el('text', { x: X(xs[xs.length - 1]) - 6, y: Y(last.v) - 8, 'text-anchor': 'end', class: 'value' });
+  const endLab = el('text', { x: X(xs[xs.length - 1]) - 6, y: Y(last.v) < m.t + 16 ? Y(last.v) + 18 : Y(last.v) - 8, 'text-anchor': 'end', class: 'value' });
   endLab.textContent = `${last.v} ${unit}`; svg.append(endLab);
 
   const cross = el('line', { y1: m.t, y2: H - m.b, class: 'crosshair', visibility: 'hidden' });

@@ -14,6 +14,7 @@ export function defaultState() {
       sheetToken: '',
       ai: { provider: 'anthropic', model: 'claude-opus-5-5', key: '', baseUrl: 'https://api.openai.com/v1' },
       sound: true,
+      lastHealthPull: null,
     },
     tms: { ...DEFAULT_TMS },
     cycle: { n: 1, week: 1, startDate: new Date().toISOString().slice(0, 10) },
