@@ -109,24 +109,24 @@ function syncGoogleHealth(days) {
   const day = function (d) { return byDay[d] || (byDay[d] = {}); };
 
   // Weight and body fat: latest reading of each day.
-  ghList_('weight', 'weight.sample_time.civil_time >= "' + startDay + 'T00:00:00"').forEach(function (p) {
+  safeEach_(ghList_('weight', 'weight.sample_time.civil_time >= "' + startDay + 'T00:00:00"'), 'weight', function (p) {
     const v = p.weight;
-    if (v && v.weightGrams != null) day(civilDate_(v.sampleTime.civilTime.date)).weight = Math.round(v.weightGrams / 100) / 10;
+    if (v && v.weightGrams != null) day(sampleDate_(v.sampleTime, tz)).weight = Math.round(v.weightGrams / 100) / 10;
   });
-  ghList_('body-fat', 'body_fat.sample_time.civil_time >= "' + startDay + 'T00:00:00"').forEach(function (p) {
+  safeEach_(ghList_('body-fat', 'body_fat.sample_time.civil_time >= "' + startDay + 'T00:00:00"'), 'body-fat', function (p) {
     const v = p.bodyFat;
-    if (v && v.percentage != null) day(civilDate_(v.sampleTime.civilTime.date)).bodyFat = Math.round(v.percentage * 10) / 10;
+    if (v && v.percentage != null) day(sampleDate_(v.sampleTime, tz)).bodyFat = Math.round(v.percentage * 10) / 10;
   });
   // Resting heart rate: one value per day.
-  ghList_('daily-resting-heart-rate', 'daily_resting_heart_rate.date >= "' + startDay + '"').forEach(function (p) {
+  safeEach_(ghList_('daily-resting-heart-rate', 'daily_resting_heart_rate.date >= "' + startDay + '"'), 'daily-resting-heart-rate', function (p) {
     const v = p.dailyRestingHeartRate;
     if (v && v.beatsPerMinute != null) day(civilDate_(v.date)).restingHr = Number(v.beatsPerMinute);
   });
   // Sleep: minutes asleep, credited to the day you woke up (naps included).
-  ghList_('sleep', 'sleep.interval.civil_end_time >= "' + startDay + 'T00:00:00"').forEach(function (p) {
+  safeEach_(ghList_('sleep', 'sleep.interval.civil_end_time >= "' + startDay + 'T00:00:00"'), 'sleep', function (p) {
     const v = p.sleep;
     if (!v || !v.summary || v.summary.minutesAsleep == null) return;
-    const d = day(civilDate_(v.interval.civilEndTime.date));
+    const d = day(intervalEndDate_(v.interval, tz));
     d.sleepMin = (d.sleepMin || 0) + Number(v.summary.minutesAsleep);
   });
   // Steps: daily totals, in 30-day chunks (the API allows at most 90 days per request).
@@ -134,8 +134,8 @@ function syncGoogleHealth(days) {
   for (let from = start; from < stepsEnd; from = new Date(from.getTime() + 30 * 864e5)) {
     const to = new Date(Math.min(from.getTime() + 30 * 864e5, stepsEnd.getTime()));
     const req = { range: { start: { date: ymd_(from, tz) }, end: { date: ymd_(to, tz) } }, windowSizeDays: 1, pageSize: 90 };
-    (ghFetch_('POST', '/dataTypes/steps/dataPoints:dailyRollUp', req).rollupDataPoints || []).forEach(function (p) {
-      if (p.steps && p.steps.countSum != null) day(civilDate_(p.civilStartTime.date)).steps = Number(p.steps.countSum);
+    safeEach_(ghFetch_('POST', '/dataTypes/steps/dataPoints:dailyRollUp', req).rollupDataPoints || [], 'steps', function (p) {
+      if (p.steps && p.steps.countSum != null) day(civilDate_((p.civilStartTime || {}).date)).steps = Number(p.steps.countSum);
     });
   }
 
@@ -159,6 +159,17 @@ function googleHealthRows(days) {
 
 // ---- helpers ----
 function ghList_(dataType, filter) {
+  return ghListRaw_(dataType, filter);
+}
+
+// Runs fn on each item; one malformed record is logged and skipped.
+function safeEach_(items, label, fn) {
+  items.forEach(function (p) {
+    try { fn(p); } catch (e) { Logger.log('Skipped one ' + label + ' record (' + e.message + '): ' + JSON.stringify(p).slice(0, 400)); }
+  });
+}
+
+function ghListRaw_(dataType, filter) {
   const out = [];
   let token = '';
   for (let page = 0; page < 20; page++) {
@@ -187,6 +198,41 @@ function ghFetch_(method, path, body) {
     throw new Error('Google Health API ' + code + ' on ' + path + ': ' + text.slice(0, 300));
   }
   return text ? JSON.parse(text) : {};
+}
+
+// Local date of a sample: the civil date when present, else the physical
+// time shifted by the recorded UTC offset (e.g. "3600s"), else script time zone.
+function sampleDate_(t, tz) {
+  if (t.civilTime && t.civilTime.date) return civilDate_(t.civilTime.date);
+  return localDate_(t.physicalTime, t.utcOffset, tz);
+}
+
+function intervalEndDate_(iv, tz) {
+  if (iv.civilEndTime && iv.civilEndTime.date) return civilDate_(iv.civilEndTime.date);
+  return localDate_(iv.endTime, iv.endUtcOffset, tz);
+}
+
+function localDate_(iso, offset, tz) {
+  if (!iso) throw new Error('no timestamp');
+  const t = new Date(iso);
+  if (offset != null && /^-?[\d.]+s$/.test(offset)) {
+    return new Date(t.getTime() + parseFloat(offset) * 1000).toISOString().slice(0, 10);
+  }
+  return Utilities.formatDate(t, tz, 'yyyy-MM-dd');
+}
+
+// Logs one raw record of each type: handy if Google's format differs from the docs.
+function logGoogleHealthSample() {
+  const since = Utilities.formatDate(new Date(Date.now() - 7 * 864e5), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  [['weight', 'weight.sample_time.civil_time >= "' + since + 'T00:00:00"'],
+   ['body-fat', 'body_fat.sample_time.civil_time >= "' + since + 'T00:00:00"'],
+   ['daily-resting-heart-rate', 'daily_resting_heart_rate.date >= "' + since + '"'],
+   ['sleep', 'sleep.interval.civil_end_time >= "' + since + 'T00:00:00"']].forEach(function (x) {
+    try {
+      const pts = ghListRaw_(x[0], x[1]);
+      Logger.log(x[0] + ': ' + pts.length + ' records. First: ' + JSON.stringify(pts[0] || null).slice(0, 1500));
+    } catch (e) { Logger.log(x[0] + ': ERROR ' + e.message); }
+  });
 }
 
 function civilDate_(d) {
