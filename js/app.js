@@ -13,6 +13,11 @@ const main = $('#main');
 let tab = 'today';
 let progressEx = 'squat';
 
+const PROVIDERS = {
+  anthropic: { label: 'Anthropic (Claude)', model: 'claude-opus-5-5' },
+  deepseek: { label: 'DeepSeek', model: 'deepseek-chat', baseUrl: 'https://api.deepseek.com' },
+  openai: { label: 'OpenAI-compatible', model: 'gpt-5', baseUrl: 'https://api.openai.com/v1' },
+};
 const KIND_LABEL = { main: '5/3/1', fsl: 'FSL', acc: 'Accessory', rehab: 'Rehab' };
 const DAY_IDS = () => get().plan.days.map((d) => d.id);
 
@@ -606,11 +611,10 @@ function renderSettings() {
   const ai_ = s.settings.ai;
   add(main, h('details', { class: 'card' }, h('summary', null, h('strong', null, 'AI')),
     h('p', { class: 'small muted' }, 'Claude Pro does not include API access. Create a key at console.anthropic.com (pay as you go). The key is stored only on this phone and sent only to the AI provider.'),
-    field('Provider', h('select', { onchange: (e) => { update((st) => { st.settings.ai.provider = e.target.value; st.settings.ai.model = e.target.value === 'anthropic' ? 'claude-opus-5-5' : 'gpt-5'; }); render(); } },
-      h('option', { value: 'anthropic', selected: ai_.provider === 'anthropic' ? true : null }, 'Anthropic (Claude)'),
-      h('option', { value: 'openai', selected: ai_.provider === 'openai' ? true : null }, 'OpenAI-compatible'))),
+    field('Provider', h('select', { onchange: (e) => { update((st) => { const p = PROVIDERS[e.target.value]; Object.assign(st.settings.ai, { provider: e.target.value, model: p.model, baseUrl: p.baseUrl || st.settings.ai.baseUrl }); }); render(); } },
+      Object.entries(PROVIDERS).map(([k, p]) => h('option', { value: k, selected: ai_.provider === k ? true : null }, p.label)))),
     field('Model', textIn(ai_.model, (v) => update((st) => { st.settings.ai.model = v; }))),
-    ai_.provider === 'openai' ? field('Base URL', textIn(ai_.baseUrl, (v) => update((st) => { st.settings.ai.baseUrl = v; }), 'url')) : null,
+    ai_.provider !== 'anthropic' ? field('Base URL', textIn(ai_.baseUrl, (v) => update((st) => { st.settings.ai.baseUrl = v; }), 'url')) : null,
     field('API key', textIn(ai_.key, (v) => update((st) => { st.settings.ai.key = v; }), 'password', ai_.provider === 'anthropic' ? 'sk-ant-…' : 'sk-…'))));
 
   add(main, h('details', { class: 'card' }, h('summary', null, h('strong', null, 'Data')),
@@ -715,6 +719,33 @@ function injuryEditor() {
   return wrap;
 }
 
+// ---------- One-time setup link ----------
+// A link ending in #setup=<base64 JSON> fills in the Sheet and AI settings.
+// The part after # never leaves the phone, and it is wiped from the address
+// bar as soon as it has been read.
+function applySetupLink() {
+  const m = location.hash.match(/^#setup=([A-Za-z0-9_-]+)/);
+  if (!m) return;
+  window.history.replaceState(null, '', location.pathname + location.search);
+  let cfg;
+  try { cfg = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))))); }
+  catch (e) { setTimeout(() => toast('That setup link is not valid.'), 300); return; }
+  const lines = [];
+  if (cfg.sheetUrl) lines.push(`Google Sheet: ${cfg.sheetUrl.slice(0, 60)}…`);
+  if (cfg.ai && cfg.ai.key) lines.push(`AI: ${(PROVIDERS[cfg.ai.provider] || {}).label || cfg.ai.provider}, key ending …${cfg.ai.key.slice(-4)}`);
+  setTimeout(async () => {
+    if (!(await confirmSheet('Apply setup?', `This link sets: ${lines.join('; ')}. Only accept links you made yourself.`, 'Apply'))) return;
+    update((st) => {
+      if (cfg.sheetUrl && /^https:\/\/script\.google\.com\//.test(cfg.sheetUrl)) st.settings.sheetUrl = cfg.sheetUrl;
+      if (cfg.sheetToken) st.settings.sheetToken = cfg.sheetToken;
+      if (cfg.ai) for (const k of ['provider', 'model', 'baseUrl', 'key']) if (cfg.ai[k]) st.settings.ai[k] = cfg.ai[k];
+    }, true);
+    toast('Settings saved on this phone');
+    render();
+    sync.testSheet().then(() => { toast('Google Sheet connected ✓'); trySync(); }).catch((e) => toast(`Sheet: ${e.message}`, 5000));
+  }, 300);
+}
+
 // ---------- Sync ----------
 async function trySync(verbose) {
   if (!get().settings.sheetUrl) { if (verbose) toast('Set the Google Sheet URL first.'); return; }
@@ -730,6 +761,7 @@ window.addEventListener('online', () => trySync());
 
 // ---------- Boot ----------
 store.load();
+applySetupLink();
 timer.setSound(get().settings.sound);
 if (get().active) timer.keepAwake(true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && get().active) timer.keepAwake(true); });

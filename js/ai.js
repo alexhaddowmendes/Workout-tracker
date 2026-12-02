@@ -125,21 +125,37 @@ async function askClaude(ai, user) {
   return JSON.parse(text);
 }
 
-// For other providers' keys (OpenAI, OpenRouter, Gemini's OpenAI-compatible endpoint, ...).
+// For other providers' keys (DeepSeek, OpenAI, OpenRouter, ...). Tries a strict
+// JSON schema first; providers that only support JSON mode (e.g. DeepSeek)
+// get the schema in the prompt instead.
 async function askOpenAICompatible(ai, user) {
   const base = (ai.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
-  const res = await fetch(`${base}/chat/completions`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ai.key}` },
-    body: JSON.stringify({
-      model: ai.model,
-      response_format: { type: 'json_schema', json_schema: { name: 'coach', strict: true, schema: SCHEMA } },
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],
-    }),
-  });
-  const data = await res.json();
+  const call = async (response_format, system) => {
+    let res;
+    try {
+      res = await fetch(`${base}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ai.key}` },
+        body: JSON.stringify({ model: ai.model, response_format, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+      });
+    } catch (e) { throw new Error('Could not reach the AI service. Are you online?'); }
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  };
+  let { res, data } = ai.provider === 'deepseek' ? { res: { ok: false, status: 400 }, data: {} }
+    : await call({ type: 'json_schema', json_schema: { name: 'coach', strict: true, schema: SCHEMA } }, SYSTEM);
+  if (!res.ok && (res.status === 400 || res.status === 422)) {
+    ({ res, data } = await call({ type: 'json_object' }, `${SYSTEM}\n\nReply with JSON only, matching this JSON schema exactly (every field present; use "" or 0 for unused fields):\n${JSON.stringify(SCHEMA)}`));
+  }
+  if (res.status === 401) throw new Error('The API key was rejected. Check it in Settings → AI.');
   if (!res.ok) throw new Error((data.error && data.error.message) || `AI request failed (${res.status})`);
-  return JSON.parse(data.choices[0].message.content);
+  const out = JSON.parse(data.choices[0].message.content);
+  // JSON mode doesn't enforce the schema, so fill any missing fields.
+  out.summary = out.summary || '';
+  out.suggestions = (out.suggestions || []).filter((g) => TYPES.includes(g.type)).map((g) => ({
+    day: '', exercise: '', new_exercise: '', sets: 0, reps_low: 0, reps_high: 0, weight_kg: 0, rest_seconds: 0, lift: '', reason: '', ...g,
+  }));
+  return out;
 }
 
 // ---- Applying an accepted suggestion to the plan ----
