@@ -6,11 +6,85 @@
  * and writes one row per day to the Health tab. The workout tracker app
  * reads those rows back.
  *
- * One-off setup is in the README (Google Cloud project + appsscript.json).
- * Then run setupGoogleHealth() once from the Apps Script editor.
+ * Google Health only accepts tokens that carry Google Health scopes alone,
+ * so this file signs in separately with its own OAuth client (the script's
+ * built-in token also carries Sheets/trigger scopes and is rejected).
+ *
+ * One-off setup (details in the README):
+ *   1. Create a Web application OAuth client in the Cloud project and add
+ *      the redirect URI that authorizeGoogleHealth() prints.
+ *   2. Project Settings -> Script properties: GH_CLIENT_ID, GH_CLIENT_SECRET.
+ *   3. Run authorizeGoogleHealth(), open the printed link, approve.
+ *   4. Run setupGoogleHealth().
  */
 const GH_BASE = 'https://health.googleapis.com/v4/users/me';
 const GH_DAYS = 10; // how many days back each run refreshes
+const GH_SCOPES = [
+  'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
+  'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
+  'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
+];
+
+// ---- Sign-in (run once) ----
+function ghRedirectUri_() {
+  return 'https://script.google.com/macros/d/' + ScriptApp.getScriptId() + '/usercallback';
+}
+
+function ghClient_() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('GH_CLIENT_ID'), secret = p.getProperty('GH_CLIENT_SECRET');
+  if (!id || !secret) throw new Error('Add GH_CLIENT_ID and GH_CLIENT_SECRET under Project Settings -> Script properties first. Redirect URI to register on the client: ' + ghRedirectUri_());
+  return { id: id, secret: secret };
+}
+
+// Prints a link: open it, approve, and the script stores a long-lived sign-in.
+function authorizeGoogleHealth() {
+  Logger.log('Redirect URI (must be listed on the OAuth client): ' + ghRedirectUri_());
+  const c = ghClient_();
+  const state = ScriptApp.newStateToken().withMethod('ghAuthCallback').withTimeout(3600).createToken();
+  const url = 'https://accounts.google.com/o/oauth2/v2/auth?' + [
+    'client_id=' + encodeURIComponent(c.id),
+    'redirect_uri=' + encodeURIComponent(ghRedirectUri_()),
+    'response_type=code',
+    'access_type=offline',
+    'prompt=consent',
+    'scope=' + encodeURIComponent(GH_SCOPES.join(' ')),
+    'state=' + encodeURIComponent(state),
+  ].join('&');
+  Logger.log('Open this link, sign in and approve all boxes:\n' + url);
+}
+
+function ghAuthCallback(request) {
+  const p = request.parameter || {};
+  if (p.error || !p.code) return HtmlService.createHtmlOutput('<p>Not connected: ' + (p.error || 'no code returned') + '. Run authorizeGoogleHealth again.</p>');
+  const c = ghClient_();
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { code: p.code, client_id: c.id, client_secret: c.secret, redirect_uri: ghRedirectUri_(), grant_type: 'authorization_code' },
+  });
+  const tok = JSON.parse(res.getContentText());
+  if (!tok.refresh_token) return HtmlService.createHtmlOutput('<p>Sign-in failed: ' + res.getContentText().slice(0, 300) + '</p>');
+  PropertiesService.getUserProperties().setProperty('GH_REFRESH_TOKEN', tok.refresh_token);
+  CacheService.getUserCache().put('GH_ACCESS_TOKEN', tok.access_token, 3300);
+  return HtmlService.createHtmlOutput('<p style="font:18px system-ui">Google Health connected ✓ You can close this tab and run <b>setupGoogleHealth</b>.</p>');
+}
+
+function ghToken_() {
+  const cache = CacheService.getUserCache();
+  const cached = cache.get('GH_ACCESS_TOKEN');
+  if (cached) return cached;
+  const refresh = PropertiesService.getUserProperties().getProperty('GH_REFRESH_TOKEN');
+  if (!refresh) throw new Error('Not signed in to Google Health yet: run authorizeGoogleHealth first.');
+  const c = ghClient_();
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', {
+    method: 'post', muteHttpExceptions: true,
+    payload: { client_id: c.id, client_secret: c.secret, refresh_token: refresh, grant_type: 'refresh_token' },
+  });
+  const tok = JSON.parse(res.getContentText());
+  if (!tok.access_token) throw new Error('Google Health sign-in expired or was revoked (' + (tok.error || res.getResponseCode()) + '): run authorizeGoogleHealth again.');
+  cache.put('GH_ACCESS_TOKEN', tok.access_token, Math.min(3300, (tok.expires_in || 3600) - 120));
+  return tok.access_token;
+}
 
 // Run once from the editor: tests access, backfills 90 days, and schedules a daily run.
 function setupGoogleHealth() {
@@ -101,7 +175,7 @@ function ghList_(dataType, filter) {
 function ghFetch_(method, path, body) {
   const opts = {
     method: method,
-    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Accept: 'application/json' },
+    headers: { Authorization: 'Bearer ' + ghToken_(), Accept: 'application/json' },
     muteHttpExceptions: true,
   };
   if (body) { opts.contentType = 'application/json'; opts.payload = JSON.stringify(body); }

@@ -63,7 +63,13 @@ The setup is one-off and takes about 15 minutes:
    - Replace `appsscript.json` with [`apps-script/appsscript.json`](apps-script/appsscript.json). Change `timeZone` if you're not in the UK.
    - Add a new script file `GoogleHealth` and paste in [`apps-script/GoogleHealth.gs`](apps-script/GoogleHealth.gs).
    - Update `Code.gs` to the latest version.
-8. Pick **setupGoogleHealth** in the function dropdown and click **Run**. Approve the permissions; on the "unverified" screen, choose *Advanced → Go to Workout Tracker*. The log should say it backfilled up to 90 days and scheduled a daily run at about 6am.
+8. **Give the script its own Google Health sign-in.** Google Health rejects the script's built-in token because it also carries Sheets permissions.
+   1. In Cloud console → Google Auth Platform → **Clients → Create client**, choose **Web application**.
+   2. Under *Authorized redirect URIs*, add `https://script.google.com/macros/d/<SCRIPT_ID>/usercallback`. The script ID is in Apps Script → Project Settings → IDs; running `authorizeGoogleHealth` also prints the full URI.
+   3. Click **Create** and copy the client ID and client secret.
+   4. In Apps Script → Project Settings → **Script properties**, add `GH_CLIENT_ID` and `GH_CLIENT_SECRET`. They're kept out of the code on purpose.
+   5. Run **authorizeGoogleHealth**, open the link it logs, approve every box, then close the tab.
+   6. Run **setupGoogleHealth**. The log should say it backfilled up to 90 days and scheduled a daily run at about 6am.
 9. **Deploy → Manage deployments → ✎ → Version: New version → Deploy**, so the web app gets the new health actions. The URL stays the same.
 
 After that, the app's **Health** tab has a *Sync from Google Health* button for an on-demand refresh. Resting HR and sleep feed the fatigue flags automatically. Renpho readings also come through if Renpho writes to Health Connect and that syncs into Google Health. Otherwise keep using the CSV import.
