@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Workout Tracker</title>
+  <meta name="description" content="Four-day 5/3/1 workout tracker with rest timer, AI suggestions and Google Sheet sync.">
+  <meta name="theme-color" content="#14161a">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <main id="main" class="wrap"></main>
+  <div id="timer" class="timer" hidden></div>
+  <nav class="nav" aria-label="Main">
+    <button data-tab="today"><span aria-hidden="true">●</span>Today</button>
+    <button data-tab="history"><span aria-hidden="true">≡</span>History</button>
+    <button data-tab="progress"><span aria-hidden="true">↗</span>Progress</button>
+    <button data-tab="health"><span aria-hidden="true">♥</span>Health</button>
+    <button data-tab="settings"><span aria-hidden="true">⚙</span>Settings</button>
+  </nav>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
