@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached; everything else goes to the network.
-const VERSION = 'wt-v3';
+const VERSION = 'wt-v4';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/app.js', 'js/ui.js', 'js/store.js', 'js/seed.js', 'js/calc.js', 'js/importers.js',

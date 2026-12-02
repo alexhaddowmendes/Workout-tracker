@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy · Workout Tracker</title>
+  <meta name="description" content="How the Workout Tracker app handles your data.">
+  <link rel="icon" href="icons/icon-192.png">
+  <style>
+    :root { --bg: #f4f5f7; --surface: #fff; --text: #15171a; --muted: #5d636d; --border: #dde1e6; --accent: #1f6fd1; color-scheme: light; }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { --bg: #0f1114; --surface: #191919; --text: #eceef1; --muted: #a0a6b0; --border: #2e3238; --accent: #4b93ee; color-scheme: dark; }
+    }
+    :root[data-theme="dark"] { --bg: #0f1114; --surface: #191919; --text: #eceef1; --muted: #a0a6b0; --border: #2e3238; --accent: #4b93ee; color-scheme: dark; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 680px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 1.7rem; margin: 0 0 4px; }
+    h2 { font-size: 1.1rem; margin: 28px 0 6px; }
+    .muted { color: var(--muted); }
+    a { color: var(--accent); }
+    ul { padding-left: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; margin: 16px 0; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Privacy Policy</h1>
+  <p class="muted">Workout Tracker · last updated 2 December 2026</p>
+
+  <div class="card">
+    <strong>In short:</strong> Workout Tracker is a personal app used by its owner only. Your data is stored on your own phone and in your own Google Sheet. It is never sold, shared or used for advertising.
+  </div>
+
+  <h2>What the app stores</h2>
+  <ul>
+    <li>Workouts you log: exercises, sets, weights, reps, reps in reserve and notes.</li>
+    <li>Your programme, training maxes, injuries and settings.</li>
+    <li>Health measurements you enter or import: weight, body fat, muscle mass, heart rate, sleep and steps.</li>
+  </ul>
+  <p>This data is kept in your browser's local storage on your device.</p>
+
+  <h2>Google Health data</h2>
+  <p>If you connect Google Health, a Google Apps Script that runs in <em>your own</em> Google account reads weight, body fat, resting heart rate, sleep and step totals through the Google Health API. It uses read-only access. It writes daily summaries to a "Health" tab in <em>your own</em> Google Sheet, and the app reads them back from there.</p>
+  <ul>
+    <li>The data goes only to your own Google Sheet and your own device. It is not sent to the app's developer or to any other server.</li>
+    <li>It is used only to show your health trends and to adjust training suggestions. It is not used for advertising, sold, or shared with third parties.</li>
+    <li>Use of information received from Google APIs follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</li>
+  </ul>
+  <p>You can revoke access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. You can delete the data by removing the Health tab from your Sheet and resetting the app (Settings → Data → Reset app).</p>
+
+  <h2>AI suggestions</h2>
+  <p>If you add your own AI provider key (for example DeepSeek or Anthropic) and ask for a suggestion, a summary of your programme, recent sets, injuries and recent health figures is sent to that provider to generate the answer. This only happens when you tap <em>Ask</em>. That provider's own privacy policy then applies. The key is stored only on your device.</p>
+
+  <h2>Google Sheet sync</h2>
+  <p>Finished workouts and health entries are sent to a Google Apps Script web app in your own Google account, which writes them to your own Google Sheet. A private token that you set protects the link.</p>
+
+  <h2>What the app does not do</h2>
+  <ul>
+    <li>No accounts, analytics, tracking or cookies.</li>
+    <li>No data is collected by the developer.</li>
+  </ul>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy: open an issue on the app's <a href="https://github.com/alexhaddowmendes/Workout-tracker">GitHub repository</a>.</p>
+
+  <p><a href="./">← Back to the app</a></p>
+</main>
+</body>
+</html>

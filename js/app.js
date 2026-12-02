@@ -640,7 +640,7 @@ function renderSettings() {
       h('button', { class: 'btn danger', onclick: async () => { if (await confirmSheet('Reset everything?', 'Deletes all workouts, health data and settings on this phone. Export a backup first.', 'Reset', true)) { store.reset(); render(); } } }, 'Reset app')),
     h('p', { class: 'small muted' }, `${s.workouts.length} workouts · ${s.health.length} health entries · last backup ${s.lastBackup ? dateLabel(s.lastBackup) : 'never'}`)));
 
-  add(main, h('p', { class: 'small muted center' }, 'Workout Tracker · data stays on this phone unless you sync it.'));
+  add(main, h('p', { class: 'small muted center' }, 'Workout Tracker · data stays on this phone unless you sync it. ', h('a', { href: 'privacy.html' }, 'Privacy policy')));
 }
 
 function planEditor() {
