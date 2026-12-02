@@ -28,7 +28,9 @@ export const $ = (sel, root = document) => root.querySelector(sel);
 
 export function toast(msg, ms = 2600) {
   const t = h('div', { class: 'toast', role: 'status' }, msg);
-  document.body.append(t);
+  // An open modal <dialog> sits in the top layer and would hide a toast on <body>.
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  host.append(t);
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, ms);
 }

@@ -41,7 +41,7 @@ const SYSTEM = `You are a strength coach helping one lifter run a four-day 5/3/1
 Priorities: the main lifts come first; accessories support recovery rather than compete with it; progress conservatively.
 Respect every injury constraint you are given. Never suggest an exercise the constraints say to avoid. Keep neck-loading and overhead work light and low volume.
 Dumbbell weights are the pair total (2 x 32 kg is logged as 64).
-Answer the lifter's note directly in "summary" (2-5 short sentences). Put each concrete change in "suggestions" so the app can apply it after the lifter accepts it. Use "advice" for anything that is not a plan change. Only use exercise names that appear in the plan for "exercise". Prefer 0-4 suggestions; quality over quantity.`;
+Answer the lifter's note directly in "summary" (2-5 short sentences). Put each concrete change in "suggestions" so the app can apply it after the lifter accepts it. Use "advice" for anything that is not a plan change. Only use exercise names that appear in the plan for "exercise". The main lifts (bench, squat, deadlift) and their First Set Last sets are driven by the training max: to change them use "change_tm" with "lift" set to bench, squat or deadlift, never change_weight/change_reps/change_sets. Prefer 0-4 suggestions; quality over quantity.`;
 
 export function buildContext(scope) {
   const s = get();
@@ -189,13 +189,26 @@ export function describe(sug) {
   }
 }
 
+// "Bench Press", "bench", "Barbell bench" -> "bench" (a key of s.tms), or null.
+function liftKey(s, name, fuzzy = true) {
+  const q = (name || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (!q) return null;
+  if (q in s.tms) return q;
+  const ex = findExercise(name);
+  const viaPlan = ex && s.plan.days.flatMap((d) => d.items).find((i) => i.ex === ex.id && i.lift);
+  if (viaPlan) return viaPlan.lift;
+  return fuzzy ? Object.keys(s.tms).find((k) => q.includes(k)) || null : null;
+}
+
 // Returns a message, or throws if it cannot be applied.
 export function apply(sug) {
   let msg = '';
   update((s) => {
     if (sug.type === 'change_tm') {
-      if (!(sug.lift in s.tms) || !(sug.weight_kg > 0)) throw new Error('Unknown lift or weight.');
-      s.tms[sug.lift] = sug.weight_kg; msg = describe(sug); return;
+      const lift = liftKey(s, sug.lift) || liftKey(s, sug.exercise);
+      if (!lift) throw new Error(`Unknown lift "${sug.lift || sug.exercise}".`);
+      if (!(sug.weight_kg > 0)) throw new Error('The suggestion has no training max weight.');
+      s.tms[lift] = sug.weight_kg; msg = `${lift} training max → ${sug.weight_kg} kg`; return;
     }
     if (sug.type === 'add_exercise') {
       const day = findDay(s, sug.day);
@@ -206,7 +219,13 @@ export function apply(sug) {
     }
     if (sug.type === 'advice') { msg = 'Noted.'; return; }
     const hits = findItems(s, sug);
-    if (!hits.length) throw new Error(`Could not find "${sug.exercise}" in the plan.`);
+    if (!hits.length) {
+      const lift = liftKey(s, sug.exercise, false);
+      if (lift && s.plan.days.some((d) => d.items.some((i) => i.lift === lift))) {
+        throw new Error(`${sug.exercise} is a main lift, so its weights and reps come from the training max (${s.tms[lift]} kg). Change it in Settings, or ask the coach for a training max change.`);
+      }
+      throw new Error(`Could not find "${sug.exercise}" in the plan.`);
+    }
     for (const { day, item } of hits) {
       if (sug.type === 'swap_exercise') {
         const ex = ensureExercise(sug.new_exercise, exercise(item.ex).pattern, exercise(item.ex).equip);
